@@ -1,0 +1,14 @@
+# Nested repositories: dm/ and bastion/ are their own repos.
+dm/
+bastion/
+
+# Local overrides and machine-specific config.
+*.local
+.env
+.env.*
+
+# Editor and OS noise.
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
