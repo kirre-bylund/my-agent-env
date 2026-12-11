@@ -197,8 +197,30 @@ resume from `hello.since`. `welcome.limits` carries `max_frame_bytes`,
 `event.kind` is one of `unit`, `ask`, `message`, `gone`. `object` is the object
 itself, or `{ "id": ... }` for `gone`.
 
-A version refusal happens before any command exists, so it is delivered as a
-`result` with an empty `id` and `ok: false`.
+### Result correlation
+
+A `result` frame carries the `id` of the command it answers. Two cases break that
+rule, and both are legitimate:
+
+| Case | `id` | `ok` | `error` |
+| --- | --- | --- | --- |
+| a command's outcome | the command's id | true or false | present when `ok` is false |
+| a handshake refusal | **empty** | false | present |
+| a capability refusal | the command's id | false | present, naming the capability |
+
+A handshake refusal happens before any command exists — a version mismatch or a
+bad token — so there is no id to correlate. It is delivered as a `result` with an
+empty `id`, `ok: false` and an error.
+
+**The validator must accept this.** An ID-less result is valid only when
+`ok` is false and an error is present. A successful result without an id is
+malformed, because it cannot be correlated to anything. This distinction was
+missing from the first draft, and an implementation that validated "every result
+needs an id" would reject the server's own version refusal as malformed.
+
+A capability refusal is different: the command exists, so the refusal carries its
+id. Returning an empty frame instead is a bug — the caller waits for a result
+that never correlates.
 
 ### Commands
 
@@ -209,9 +231,9 @@ A version refusal happens before any command exists, so it is delivered as a
 | `spawn` | — | `spec` | `spawn` |
 | `focus` | unit id | — | `focus` |
 
-A command the connector did not declare is refused with `result.ok = false` and
-an error naming the capability. `bastion` must not send it in the first place;
-the refusal is a guard, not a flow.
+A command the connector did not declare is refused with `result.ok = false`, the
+command's own `id`, and an error naming the capability. `bastion` must not send
+it in the first place; the refusal is a guard, not a flow.
 
 ### Lifecycle
 
@@ -320,6 +342,10 @@ does not change.
   snapshot to replay onto, and the replay window needs a bound. Both are now in
   §Lifecycle, and `welcome.snapshot` names the field the first draft left
   implicit.
+- **Result correlation is ambiguous.** *Resolved:* §Result correlation now
+  distinguishes a handshake refusal (empty id, `ok: false`) from a capability
+  refusal (the command's id). An implementation that required an id on every
+  result would reject the server's own version refusal.
 - **WebSocket is blocked in practice.** If a proxy on any of the three machines
   refuses the upgrade, the SSE fallback is not optional and must be built first.
 - **The connector's CLI polling is too slow.** ACP assumes the connector can
